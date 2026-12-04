@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.content.pm.Signature;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.Settings;
@@ -376,6 +377,59 @@ public class Engine {
         return s;
     }
 
+    private static Set<String> TRUSTED_CERTS;
+
+    static String sha256Bytes(byte[] data) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        StringBuilder sb = new StringBuilder();
+        for (byte x : md.digest(data)) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+
+    /** Certificados (SHA-256) que assinam o pacote. */
+    static Set<String> certsOf(PackageManager pm, String pkg) {
+        Set<String> out = new HashSet<>();
+        if (Build.VERSION.SDK_INT < 28) return out;
+        try {
+            PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+            if (pi.signingInfo != null) {
+                Signature[] sigs = pi.signingInfo.getApkContentsSigners();
+                if (sigs != null) {
+                    for (Signature sg : sigs) out.add(sha256Bytes(sg.toByteArray()));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    /** Certificados de todos os apps do sistema (Samsung, Google, fabricante...). */
+    static synchronized Set<String> trustedCerts(Context c) {
+        if (TRUSTED_CERTS == null) {
+            Set<String> s = new HashSet<>();
+            PackageManager pm = c.getPackageManager();
+            try {
+                for (PackageInfo base : pm.getInstalledPackages(0)) {
+                    ApplicationInfo ai = base.applicationInfo;
+                    if (ai == null || (ai.flags & ApplicationInfo.FLAG_SYSTEM) == 0) continue;
+                    s.addAll(certsOf(pm, base.packageName));
+                }
+            } catch (Exception ignored) {
+            }
+            TRUSTED_CERTS = s;
+        }
+        return TRUSTED_CERTS;
+    }
+
+    /** App assinado pela mesma chave de um app do sistema = mesmo fabricante, nao pode ser forjado. */
+    static boolean isTrustedVendor(Context c, String pkg) {
+        Set<String> mine = certsOf(c.getPackageManager(), pkg);
+        if (mine.isEmpty()) return false;
+        Set<String> trusted = trustedCerts(c);
+        for (String h : mine) if (trusted.contains(h)) return true;
+        return false;
+    }
+
     public static Det scanPackage(Context c, String pkg, Set<String> a11y) {
         try {
             PackageManager pm = c.getPackageManager();
@@ -394,6 +448,8 @@ public class Engine {
                 List<String> r = new ArrayList<>();
                 r.add("hash do app na base de malware");
                 d = make("ASSINATURA", "Base de malware", ai.sourceDir, 100, sha, r);
+            } else if (isTrustedVendor(c, pkg)) {
+                return null;  // mesma assinatura de apps do sistema (Samsung, Google...)
             } else {
                 List<String> reasons = new ArrayList<>();
                 int s = scorePackage(c, pi, a11y, true, reasons);
