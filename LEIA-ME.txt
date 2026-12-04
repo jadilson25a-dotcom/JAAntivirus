@@ -1,0 +1,15 @@
+JA Antivirus (Android)
+
+COMO GERAR O APK (o GitHub compila para voce, de graca):
+1. No GitHub, crie um repositorio novo (ex.: JAAntivirus).
+2. Envie TODOS os arquivos desta pasta para ele, inclusive a pasta oculta .github
+   (no computador: arraste tudo na pagina do repositorio; ou use git push).
+3. Va na aba Actions: o "Build APK" roda sozinho (leva uns 3-5 minutos).
+4. Quando ficar verde, abra a aba Releases > "JA Antivirus (ultima versao)" e baixe JA-Antivirus.apk no celular.
+5. Instale (permita "instalar apps desconhecidos" para o navegador/arquivos).
+
+NO APP:
+- "Verificar apps instalados": acha apps com combinacao de permissoes tipica de trojan bancario.
+- "Scan rapido": Download, Documentos, WhatsApp, Telegram. Precisa liberar "Acesso a todos os arquivos".
+- "Criar arquivo de teste EICAR" + scan: confirma que a deteccao funciona.
+- "Protecao em tempo real": vigia as pastas e todo app novo instalado, e manda notificacao.
