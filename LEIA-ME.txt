@@ -11,5 +11,7 @@ COMO GERAR O APK (o GitHub compila para voce, de graca):
 NO APP:
 - "Verificar apps instalados": acha apps com combinacao de permissoes tipica de trojan bancario.
 - "Scan rapido": Download, Documentos, WhatsApp, Telegram. Precisa liberar "Acesso a todos os arquivos".
+- "Limpeza de privacidade": acha miniaturas escondidas (.thumbnails), lixeira da galeria e midia do WhatsApp.
+  So as miniaturas podem ser apagadas pelo app (a galeria recria as das fotos que existem).
 - "Criar arquivo de teste EICAR" + scan: confirma que a deteccao funciona.
 - "Protecao em tempo real": vigia as pastas e todo app novo instalado, e manda notificacao.

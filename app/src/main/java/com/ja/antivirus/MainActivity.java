@@ -127,6 +127,7 @@ public class MainActivity extends Activity {
             runScan("Escaneando todo o armazenamento...",
                     (c, p, f) -> Engine.scanPaths(this, Engine.fullRoots(), c, p, f));
         }));
+        col.addView(button("Limpeza de privacidade (sobras de fotos)", v -> runPrivacy()));
         col.addView(button("Quarentena", v -> showQuarantine()));
         col.addView(button("Atualizar assinaturas", v -> updateSignatures()));
         col.addView(button("Criar arquivo de teste EICAR", v -> createEicar()));
@@ -293,6 +294,112 @@ public class MainActivity extends Activity {
             toast("Protecao em tempo real ligada");
         } else {
             stopService(new Intent(this, RealtimeService.class));
+        }
+    }
+
+    // ------------------------------------------------------------------ limpeza de privacidade
+
+    private void runPrivacy() {
+        if (!ensureStorage()) return;
+        if (busy) {
+            toast("Ja existe um scan em andamento. Toque em Parar.");
+            return;
+        }
+        busy = true;
+        cancel.set(false);
+        results.removeAllViews();
+        bar.setVisibility(View.VISIBLE);
+        stopBtn.setVisibility(View.VISIBLE);
+        status.setText("Procurando sobras de fotos...");
+        new Thread(() -> {
+            Privacy.Report r = null;
+            String err = null;
+            try {
+                r = Privacy.scan(cancel, (n, what) -> ui.post(() -> status.setText(n + " arquivos... " + tail(what))));
+            } catch (Throwable t) {
+                err = t.toString();
+            }
+            final Privacy.Report rep = r;
+            final String e = err;
+            ui.post(() -> {
+                busy = false;
+                bar.setVisibility(View.GONE);
+                stopBtn.setVisibility(View.GONE);
+                if (rep == null) {
+                    status.setText("Erro: " + e);
+                    return;
+                }
+                showPrivacy(rep);
+            });
+        }).start();
+    }
+
+    private TextView cardText(LinearLayout card, String text, int color) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(color);
+        card.addView(t);
+        return t;
+    }
+
+    private void showPrivacy(Privacy.Report r) {
+        results.removeAllViews();
+        status.setText(r.cancelled ? "Interrompido (resultado parcial)" : "Limpeza de privacidade: concluido");
+
+        // Miniaturas escondidas: podem ser apagadas
+        LinearLayout c1 = card();
+        cardText(c1, "Miniaturas escondidas (.thumbnails)\n"
+                + r.thumbs.files.size() + " arquivos  |  " + Privacy.size(r.thumbs.bytes)
+                + "\nGrandes (quase a foto inteira): " + r.thumbs.big
+                + "\nSao copias pequenas de fotos, inclusive de fotos ja apagadas. "
+                + "Apagar e seguro: a galeria recria as das fotos que ainda existem.", Color.WHITE);
+        if (!r.thumbs.files.isEmpty()) {
+            final Button del = button("Apagar miniaturas", null);
+            del.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle("Apagar miniaturas?")
+                    .setMessage("Vou apagar " + r.thumbs.files.size() + " miniaturas ("
+                            + Privacy.size(r.thumbs.bytes) + "). Tuas fotos de verdade NAO sao apagadas.")
+                    .setPositiveButton("Apagar", (d, w) -> {
+                        del.setEnabled(false);
+                        del.setText("Apagando...");
+                        new Thread(() -> {
+                            int[] res = Privacy.deleteThumbs(r.thumbs);
+                            ui.post(() -> {
+                                del.setText("Apagados: " + res[0] + (res[1] > 0 ? "  |  Falhas: " + res[1] : ""));
+                            });
+                        }).start();
+                    })
+                    .setNegativeButton("Cancelar", null)
+                    .show());
+            c1.addView(del);
+        }
+        results.addView(c1);
+
+        // Lixeira da galeria: fotos inteiras, so mostra
+        LinearLayout c2 = card();
+        cardText(c2, "Lixeira da galeria\n"
+                + r.trash.files.size() + " arquivos  |  " + Privacy.size(r.trash.bytes)
+                + (r.trash.files.isEmpty()
+                ? "\nNada encontrado aqui. No Samsung a lixeira pode ficar numa area protegida: "
+                + "confira em Galeria > menu > Lixeira."
+                : "\nSao fotos INTEIRAS que voce apagou. Para sumirem de vez, esvazie a lixeira "
+                + "dentro do app da Galeria / Google Fotos."), 0xFFFFB454);
+        results.addView(c2);
+
+        // WhatsApp: so mostra
+        LinearLayout c3 = card();
+        cardText(c3, "Fotos e videos do WhatsApp\n"
+                + r.whatsapp.files.size() + " arquivos  |  " + Privacy.size(r.whatsapp.bytes)
+                + "\nFoto apagada da galeria pode continuar aqui (inclusive na pasta Sent, "
+                + "das que voce enviou). Revise pelo app Meus Arquivos.", 0xFF9FB3C8);
+        results.addView(c3);
+
+        // Teste de permissão
+        if (r.photosSeen == 0 && r.whatsapp.files.isEmpty()) {
+            addInfo("Atencao: o app nao enxergou nenhuma foto normal. Confira se 'Acesso a todos "
+                    + "os arquivos' esta ligado para o JA Antivirus.");
+        } else {
+            addInfo("Fotos normais vistas no aparelho: " + r.photosSeen + " (permissao OK).");
         }
     }
 
